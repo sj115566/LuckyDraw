@@ -414,8 +414,74 @@
 		.header-flex { flex-direction: column; align-items: flex-start; gap: 12px; }
 		#add_price { align-self: flex-end; }
 	}
+
+	/* Custom Modal Styles */
+	.custom-modal-overlay {
+		position: fixed;
+		top: 0; left: 0; right: 0; bottom: 0;
+		background: rgba(0,0,0,0.5);
+		display: none;
+		align-items: center;
+		justify-content: center;
+		z-index: 1000;
+		backdrop-filter: blur(4px);
+	}
+	.custom-modal {
+		background: #fff;
+		border-radius: var(--radius-lg);
+		padding: 24px;
+		width: 90%;
+		max-width: 400px;
+		box-shadow: var(--shadow-lg);
+		text-align: center;
+		position: relative;
+	}
+	.custom-modal h3 {
+		margin-top: 0;
+		color: var(--text-main);
+		font-weight: 700;
+		font-size: 20px;
+	}
+	.custom-modal .close-btn {
+		position: absolute;
+		top: 16px;
+		right: 16px;
+		background: none;
+		border: none;
+		font-size: 24px;
+		cursor: pointer;
+		color: var(--text-muted);
+		line-height: 1;
+	}
+	.custom-modal .close-btn:hover {
+		color: var(--text-main);
+	}
+	.share-url-container {
+		display: flex;
+		margin: 16px 0;
+		gap: 8px;
+	}
+	.share-url-container input {
+		flex: 1;
+		padding: 8px 12px;
+		border: 1px solid #cbd5e1;
+		border-radius: var(--radius-md);
+		font-size: 14px;
+		color: var(--text-muted);
+		background: #f8fafc;
+	}
+	#qrcode-container {
+		display: flex;
+		justify-content: center;
+		margin-top: 24px;
+		padding: 16px;
+		background: #f8fafc;
+		border-radius: var(--radius-md);
+		border: 1px solid #e2e8f0;
+	}
 	</style>
 	<script src="lib/jquery-1.11.3.min.js"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 	<script>
 	$(document).ready(function(){
 
@@ -425,13 +491,116 @@
 		$('#results').hide();
 		$('#letsgo').fadeOut();
 		$('#letsgo').fadeIn('slow');
-		if(typeof(Storage) !== "undefined"){
-			if( sessionStorage["candidates"] !== undefined ){
-				$('textarea[name=candidates]').val(sessionStorage["candidates"]);
+		
+		function loadFromHash() {
+			const hash = window.location.hash;
+			if (hash.startsWith('#data=')) {
+				try {
+					const b64 = hash.substring(6);
+					const binary = atob(b64);
+					const bytes = new Uint8Array(binary.length);
+					for (let i = 0; i < binary.length; i++) {
+						bytes[i] = binary.charCodeAt(i);
+					}
+					const json = new TextDecoder().decode(bytes);
+					const stateData = JSON.parse(json);
+					
+					if (stateData.c !== undefined) {
+						$('textarea[name=candidates]').val(stateData.c);
+					}
+					if (stateData.p && Array.isArray(stateData.p)) {
+						$('#price_list').empty();
+						for (var i = 0; i < stateData.p.length; i++) {
+							var nextIndex = i + 1;
+							var p = stateData.p[i];
+							$('#price_list').append('<div class="priceBox">' +
+								'<span class="priceNumber">項目 #' + nextIndex + '</span>' +
+								'<input type="text" class="priceName form-control" placeholder="自訂名稱(選填)" value="' + (p.name || '') + '">' +
+								'<div class="controls-group"><button class="btn btn-default btn-sm decrease">-</button><input type="number" class="count" value="' + p.count + '" min="0"><button class="btn btn-default btn-sm increase">+</button></div>' +
+								'<button class="btn btn-danger btn-sm remove-price">刪除</button>' +
+								'</div>');
+						}
+					}
+				} catch(e) {
+					console.error("Failed to load from URL hash", e);
+				}
+			} else {
+				// Fallback to sessionStorage if no hash
+				if(typeof(Storage) !== "undefined"){
+					if( sessionStorage["candidates"] !== undefined ){
+						$('textarea[name=candidates]').val(sessionStorage["candidates"]);
+					}
+				}
 			}
 		}
 
+		loadFromHash();
+
 		setClickBind();
+
+		/*--===================
+			Share URL & QR Code
+		=======================--*/
+		function saveToHash() {
+			try {
+				var candidates = $('textarea[name=candidates]').val();
+				var prices = [];
+				$('.priceBox').each(function(){
+					var tmpCount = parseInt($(this).find('.count').val()) || 0;
+					var pName = $(this).find('.priceName').val();
+					prices.push({name: pName, count: tmpCount});
+				});
+				var stateData = {
+					c: candidates,
+					p: prices
+				};
+				const json = JSON.stringify(stateData);
+				const bytes = new TextEncoder().encode(json);
+				const binary = String.fromCharCode.apply(null, new Uint8Array(bytes));
+				const b64 = btoa(binary);
+				
+				window.history.replaceState(null, '', '#data=' + b64);
+				return window.location.href;
+			} catch (e) {
+				console.error("Failed to save to URL hash", e);
+				return window.location.href;
+			}
+		}
+
+		var qrCodeObj = null;
+		$('#generate_share_btn').click(function(){
+			var shareUrl = saveToHash();
+			$('#share_url_input').val(shareUrl);
+			
+			$('#qrcode-container').empty();
+			qrCodeObj = new QRCode(document.getElementById("qrcode-container"), {
+				text: shareUrl,
+				width: 200,
+				height: 200,
+				colorDark : "#000000",
+				colorLight : "#ffffff",
+				correctLevel : QRCode.CorrectLevel.L
+			});
+			
+			$('#share_modal').css('display', 'flex');
+		});
+
+		$('#close_modal_btn').click(function(){
+			$('#share_modal').hide();
+		});
+
+		$('#copy_url_btn').click(function(){
+			var copyText = document.getElementById("share_url_input");
+			copyText.select();
+			copyText.setSelectionRange(0, 99999); /* For mobile devices */
+			navigator.clipboard.writeText(copyText.value).then(function() {
+				var originalText = $('#copy_url_btn').text();
+				$('#copy_url_btn').text('已複製!').removeClass('btn-default').addClass('btn-success');
+				setTimeout(function(){
+					$('#copy_url_btn').text(originalText).removeClass('btn-success').addClass('btn-default');
+				}, 2000);
+			});
+		});
 
 		$("#add_price").click(function(){
 			var nextIndex = $('#price_list .priceBox').length + 1;
@@ -658,6 +827,9 @@ Jack Ma
 Terry Gou
 Morris Chang
 Stan Shih</textarea>
+				<button id="generate_share_btn" class="btn btn-default" style="margin-top: 16px; width: 100%; padding: 12px; font-weight: 600;">
+					產生專屬分享連結與 QR Code
+				</button>
 			</div>
 			<div class="right">
 				<div class="header-flex">
@@ -707,6 +879,22 @@ Stan Shih</textarea>
 	</div>
 	<div id="copyright">
 		<span>Original tool by <a href="https://baconbao.github.io/" target="_blank">BaconBao Lin</a> (Source code on <a href="https://github.com/baconbao/LuckyBacon" target="_blank">GitHub</a>). This is a modified version forked and customized by Y.H.Li. View my project on <a href="https://github.com/sj115566/LuckyDraw" target="_blank">GitHub</a>.</span>
+	</div>
+
+	<!-- Custom Share Modal -->
+	<div id="share_modal" class="custom-modal-overlay">
+		<div class="custom-modal">
+			<button id="close_modal_btn" class="close-btn">&times;</button>
+			<h3>專屬分享連結</h3>
+			<p style="color: var(--text-muted); font-size: 14px; margin-bottom: 0;">您可以複製以下連結或出示 QR Code</p>
+			
+			<div class="share-url-container">
+				<input type="text" id="share_url_input" readonly>
+				<button id="copy_url_btn" class="btn btn-default">複製</button>
+			</div>
+			
+			<div id="qrcode-container"></div>
+		</div>
 	</div>
 
 </body>

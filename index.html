@@ -435,8 +435,10 @@
 		background: #fff;
 		border-radius: var(--radius-lg);
 		padding: 24px;
-		width: 90%;
-		max-width: 400px;
+		width: 92vw;
+		max-width: 640px;
+		max-height: 92vh;
+		overflow-y: auto;
 		box-shadow: var(--shadow-lg);
 		text-align: center;
 		position: relative;
@@ -480,9 +482,15 @@
 		justify-content: center;
 		margin-top: 24px;
 		padding: 16px;
+		box-sizing: border-box;
 		background: #f8fafc;
 		border-radius: var(--radius-md);
 		border: 1px solid #e2e8f0;
+	}
+	#qrcode-container img, #qrcode-container canvas, #qrcode-container table {
+		max-width: 100%;
+		height: auto !important;
+		image-rendering: pixelated;
 	}
 	</style>
 	<script src="lib/jquery-1.11.3.min.js"></script>
@@ -613,10 +621,11 @@
 			$('#qrcode-container').empty();
 			$('#qrcode-error').hide();
 			try {
+				var qrSize = Math.max(256, Math.min(512, Math.floor(window.innerWidth * 0.8)));
 				qrCodeObj = new QRCode(document.getElementById("qrcode-container"), {
 					text: shareUrl,
-					width: 256,
-					height: 256,
+					width: qrSize,
+					height: qrSize,
 					colorDark : "#000000",
 					colorLight : "#ffffff",
 					correctLevel : QRCode.CorrectLevel.L

@@ -634,14 +634,26 @@
 					prices.push({name: pName, count: tmpCount});
 				});
 				var stateData = { c: candidates, p: prices };
+				const stateJson = JSON.stringify(stateData);
+				let cacheKey = null;
+				try {
+					const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stateJson));
+					cacheKey = 'ld-code-' + Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+					const cached = localStorage.getItem(cacheKey);
+					if (cached) {
+						window.history.replaceState(null, '', '#s=' + cached);
+						return window.location.href;
+					}
+				} catch (e) { /* cache unavailable, continue */ }
 				try {
 					const res = await fetch(SHORTLINK_API, {
 						method: 'POST',
 						headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-						body: JSON.stringify({ data: JSON.stringify(stateData) })
+						body: JSON.stringify({ data: stateJson })
 					});
 					const json = await res.json();
 					if (json.ok && json.code) {
+						if (cacheKey) { try { localStorage.setItem(cacheKey, json.code); } catch (e) {} }
 						window.history.replaceState(null, '', '#s=' + json.code);
 						return window.location.href;
 					}

@@ -497,40 +497,82 @@
 		$('#letsgo').fadeOut();
 		$('#letsgo').fadeIn('slow');
 		
-		function loadFromHash() {
-			const hash = window.location.hash;
+		/*--===================
+			Share codec: gzip + base64url (#z=), legacy #data= still readable
+		=======================--*/
+		function bytesToB64url(bytes) {
+			let binary = '';
+			const CHUNK = 0x8000;
+			for (let i = 0; i < bytes.length; i += CHUNK) {
+				binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+			}
+			return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		}
+		function b64urlToBytes(str) {
+			let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+			while (b64.length % 4) b64 += '=';
+			const binary = atob(b64);
+			const bytes = new Uint8Array(binary.length);
+			for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+			return bytes;
+		}
+		async function gzipBytes(bytes) {
+			const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+			return new Uint8Array(await new Response(stream).arrayBuffer());
+		}
+		async function gunzipBytes(bytes) {
+			const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+			return new Uint8Array(await new Response(stream).arrayBuffer());
+		}
+		async function encodeState(stateData) {
+			const json = JSON.stringify(stateData);
+			const bytes = new TextEncoder().encode(json);
+			if (typeof CompressionStream !== 'undefined') {
+				return '#z=' + bytesToB64url(await gzipBytes(bytes));
+			}
+			return '#data=' + bytesToB64url(bytes);
+		}
+		async function decodeHash(hash) {
+			if (hash.startsWith('#z=')) {
+				const bytes = await gunzipBytes(b64urlToBytes(hash.substring(3)));
+				return JSON.parse(new TextDecoder().decode(bytes));
+			}
 			if (hash.startsWith('#data=')) {
+				const bytes = b64urlToBytes(hash.substring(6));
+				return JSON.parse(new TextDecoder().decode(bytes));
+			}
+			return null;
+		}
+		function applyState(stateData) {
+			if (!stateData) return false;
+			if (stateData.c !== undefined) {
+				$('textarea[name=candidates]').val(stateData.c);
+			}
+			if (stateData.p && Array.isArray(stateData.p)) {
+				$('#price_list').empty();
+				for (var i = 0; i < stateData.p.length; i++) {
+					var nextIndex = i + 1;
+					var p = stateData.p[i];
+					$('#price_list').append('<div class="priceBox">' +
+						'<span class="priceNumber">項目 #' + nextIndex + '</span>' +
+						'<input type="text" class="priceName form-control" placeholder="自訂名稱(選填)" value="' + (p.name || '') + '">' +
+						'<div class="controls-group"><button class="btn btn-default btn-sm decrease">-</button><input type="number" class="count" value="' + p.count + '" min="0"><button class="btn btn-default btn-sm increase">+</button></div>' +
+						'<button class="btn btn-danger btn-sm remove-price">刪除</button>' +
+						'</div>');
+				}
+			}
+			return true;
+		}
+
+		async function loadFromHash() {
+			const hash = window.location.hash;
+			if (hash.startsWith('#z=') || hash.startsWith('#data=')) {
 				try {
-					const b64 = hash.substring(6);
-					const binary = atob(b64);
-					const bytes = new Uint8Array(binary.length);
-					for (let i = 0; i < binary.length; i++) {
-						bytes[i] = binary.charCodeAt(i);
-					}
-					const json = new TextDecoder().decode(bytes);
-					const stateData = JSON.parse(json);
-					
-					if (stateData.c !== undefined) {
-						$('textarea[name=candidates]').val(stateData.c);
-					}
-					if (stateData.p && Array.isArray(stateData.p)) {
-						$('#price_list').empty();
-						for (var i = 0; i < stateData.p.length; i++) {
-							var nextIndex = i + 1;
-							var p = stateData.p[i];
-							$('#price_list').append('<div class="priceBox">' +
-								'<span class="priceNumber">項目 #' + nextIndex + '</span>' +
-								'<input type="text" class="priceName form-control" placeholder="自訂名稱(選填)" value="' + (p.name || '') + '">' +
-								'<div class="controls-group"><button class="btn btn-default btn-sm decrease">-</button><input type="number" class="count" value="' + p.count + '" min="0"><button class="btn btn-default btn-sm increase">+</button></div>' +
-								'<button class="btn btn-danger btn-sm remove-price">刪除</button>' +
-								'</div>');
-						}
-					}
+					applyState(await decodeHash(hash));
 				} catch(e) {
 					console.error("Failed to load from URL hash", e);
 				}
 			} else {
-				// Fallback to sessionStorage if no hash
 				if(typeof(Storage) !== "undefined"){
 					if( sessionStorage["candidates"] !== undefined ){
 						$('textarea[name=candidates]').val(sessionStorage["candidates"]);
@@ -539,14 +581,12 @@
 			}
 		}
 
-		loadFromHash();
-
-		setClickBind();
+		loadFromHash().then(function(){ setClickBind(); });
 
 		/*--===================
 			Share URL & QR Code
 		=======================--*/
-		function saveToHash() {
+		async function saveToHash() {
 			try {
 				var candidates = $('textarea[name=candidates]').val();
 				var prices = [];
@@ -555,16 +595,9 @@
 					var pName = $(this).find('.priceName').val();
 					prices.push({name: pName, count: tmpCount});
 				});
-				var stateData = {
-					c: candidates,
-					p: prices
-				};
-				const json = JSON.stringify(stateData);
-				const bytes = new TextEncoder().encode(json);
-				const binary = String.fromCharCode.apply(null, new Uint8Array(bytes));
-				const b64 = btoa(binary);
-				
-				window.history.replaceState(null, '', '#data=' + b64);
+				var stateData = { c: candidates, p: prices };
+				const hash = await encodeState(stateData);
+				window.history.replaceState(null, '', hash);
 				return window.location.href;
 			} catch (e) {
 				console.error("Failed to save to URL hash", e);
@@ -573,20 +606,25 @@
 		}
 
 		var qrCodeObj = null;
-		$('#generate_share_btn').click(function(){
-			var shareUrl = saveToHash();
+		$('#generate_share_btn').click(async function(){
+			var shareUrl = await saveToHash();
 			$('#share_url_input').val(shareUrl);
-			
+
 			$('#qrcode-container').empty();
-			qrCodeObj = new QRCode(document.getElementById("qrcode-container"), {
-				text: shareUrl,
-				width: 200,
-				height: 200,
-				colorDark : "#000000",
-				colorLight : "#ffffff",
-				correctLevel : QRCode.CorrectLevel.L
-			});
-			
+			$('#qrcode-error').hide();
+			try {
+				qrCodeObj = new QRCode(document.getElementById("qrcode-container"), {
+					text: shareUrl,
+					width: 256,
+					height: 256,
+					colorDark : "#000000",
+					colorLight : "#ffffff",
+					correctLevel : QRCode.CorrectLevel.L
+				});
+			} catch (e) {
+				console.error("Failed to generate QR code", e);
+				$('#qrcode-error').text('名單太長，無法產生 QR Code（連結長度 ' + shareUrl.length + ' 字元），請改用上方「複製」連結分享。').show();
+			}
 			$('#share_modal').css('display', 'flex');
 		});
 
@@ -899,6 +937,7 @@ Stan Shih</textarea>
 			</div>
 			
 			<div id="qrcode-container"></div>
+			<p id="qrcode-error" style="display:none; color:#c62828; font-size:14px; margin-top:10px;"></p>
 		</div>
 	</div>
 

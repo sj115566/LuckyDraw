@@ -508,6 +508,7 @@
 		/*--===================
 			Share codec: gzip + base64url (#z=), legacy #data= still readable
 		=======================--*/
+		const SHORTLINK_API = 'https://script.google.com/macros/s/AKfycbzGqL_x34mvp4J8YKSOTQF9Lwulozp_FmZTdAHUXKGHL949pW8jESg-7LgiyJzsDeKikA/exec';
 		function bytesToB64url(bytes) {
 			let binary = '';
 			const CHUNK = 0x8000;
@@ -574,7 +575,15 @@
 
 		async function loadFromHash() {
 			const hash = window.location.hash;
-			if (hash.startsWith('#z=') || hash.startsWith('#data=')) {
+			if (hash.startsWith('#s=')) {
+				try {
+					const res = await fetch(SHORTLINK_API + '?code=' + encodeURIComponent(hash.substring(3)));
+					const json = await res.json();
+					if (json.ok) applyState(JSON.parse(json.data));
+				} catch(e) {
+					console.error("Failed to load short link", e);
+				}
+			} else if (hash.startsWith('#z=') || hash.startsWith('#data=')) {
 				try {
 					applyState(await decodeHash(hash));
 				} catch(e) {
@@ -604,6 +613,20 @@
 					prices.push({name: pName, count: tmpCount});
 				});
 				var stateData = { c: candidates, p: prices };
+				try {
+					const res = await fetch(SHORTLINK_API, {
+						method: 'POST',
+						headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+						body: JSON.stringify({ data: JSON.stringify(stateData) })
+					});
+					const json = await res.json();
+					if (json.ok && json.code) {
+						window.history.replaceState(null, '', '#s=' + json.code);
+						return window.location.href;
+					}
+				} catch (e) {
+					console.error("Short link failed, falling back to compressed hash", e);
+				}
 				const hash = await encodeState(stateData);
 				window.history.replaceState(null, '', hash);
 				return window.location.href;

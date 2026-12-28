@@ -506,7 +506,13 @@
 	}
 	@keyframes ld-spin { to { transform: rotate(360deg); } }
 	#loading-overlay .loading-text { font-size: 18px; font-weight: 600; color: #334155; }
-	#loading-overlay .loading-sub { font-size: 14px; color: #64748b; }
+	#loading-overlay .loading-sub { font-size: 14px; color: #64748b; max-width: 480px; padding: 0 16px; text-align: center; line-height: 1.6; }
+	#loading-overlay .loading-actions { display: none; gap: 12px; flex-wrap: wrap; justify-content: center; }
+	#loading-overlay.is-error .spinner { display: none; }
+	#loading-overlay.is-error .loading-text { color: var(--danger); }
+	#loading-overlay.is-error .loading-sub { color: #334155; }
+	#loading-overlay.is-error .loading-actions { display: flex; }
+	#loading-overlay .loading-actions .btn { padding: 10px 20px; font-weight: 600; }
 	</style>
 	<script src="lib/jquery-1.11.3.min.js"></script>
 	<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -568,38 +574,142 @@
 			return null;
 		}
 		function applyState(stateData) {
-			if (!stateData) return false;
-			if (stateData.c !== undefined) {
-				$('textarea[name=candidates]').val(stateData.c);
+			if (!stateData || typeof stateData !== 'object') return false;
+			var hasC = stateData.c !== undefined && stateData.c !== null;
+			var hasP = Array.isArray(stateData.p);
+			if (!hasC && !hasP) return false;
+			if (hasC) {
+				$('textarea[name=candidates]').val(String(stateData.c));
 			}
-			if (stateData.p && Array.isArray(stateData.p)) {
+			if (hasP) {
 				$('#price_list').empty();
 				for (var i = 0; i < stateData.p.length; i++) {
 					var nextIndex = i + 1;
-					var p = stateData.p[i];
-					$('#price_list').append('<div class="priceBox">' +
+					var p = stateData.p[i] || {};
+					var pCount = parseInt(p.count, 10);
+					if (isNaN(pCount) || pCount < 0) pCount = 0;
+					// 分享資料來自網址或雲端，名稱／名額一律用 .val() 寫入，不拼進 HTML，避免 XSS
+					var $box = $('<div class="priceBox">' +
 						'<span class="priceNumber">項目 #' + nextIndex + '</span>' +
-						'<input type="text" class="priceName form-control" placeholder="自訂名稱(選填)" value="' + (p.name || '') + '">' +
-						'<div class="controls-group"><button class="btn btn-default btn-sm decrease">-</button><input type="number" class="count" value="' + p.count + '" min="0"><button class="btn btn-default btn-sm increase">+</button></div>' +
+						'<input type="text" class="priceName form-control" placeholder="自訂名稱(選填)">' +
+						'<div class="controls-group"><button class="btn btn-default btn-sm decrease">-</button><input type="number" class="count" min="0"><button class="btn btn-default btn-sm increase">+</button></div>' +
 						'<button class="btn btn-danger btn-sm remove-price">刪除</button>' +
 						'</div>');
+					$box.find('.priceName').val(p.name == null ? '' : String(p.name));
+					$box.find('.count').val(pCount);
+					$('#price_list').append($box);
 				}
 			}
 			return true;
 		}
 
+		/*--- Short link (#s=) loading overlay: success closes it, failure keeps a visible message ---*/
+		var SHORTLINK_TIMEOUT_MS = 20000;
+		function shortLinkError(message, detail) {
+			var err = new Error(message);
+			err.userMessage = message;
+			err.detail = detail;
+			return err;
+		}
+		async function fetchShortLinkState(code) {
+			if (!code) {
+				throw shortLinkError('這個短連結缺少代碼，請向分享者確認連結是否完整。');
+			}
+			var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+			var timer = controller ? setTimeout(function(){ controller.abort(); }, SHORTLINK_TIMEOUT_MS) : null;
+			var res;
+			try {
+				res = await fetch(SHORTLINK_API + '?code=' + encodeURIComponent(code), controller ? { signal: controller.signal } : undefined);
+			} catch (e) {
+				if (e && e.name === 'AbortError') {
+					throw shortLinkError('連線逾時，雲端伺服器沒有回應，請稍後再按「重新載入」。', e);
+				}
+				throw shortLinkError('無法連線到雲端伺服器，請確認網路連線正常後再按「重新載入」。', e);
+			} finally {
+				if (timer) clearTimeout(timer);
+			}
+			if (!res.ok) {
+				throw shortLinkError('雲端伺服器暫時無法處理請求（錯誤代碼 ' + res.status + '），請稍後再按「重新載入」。', res.status);
+			}
+			var json;
+			try {
+				json = await res.json();
+			} catch (e) {
+				throw shortLinkError('雲端伺服器回傳的資料格式不正確，請稍後再按「重新載入」。', e);
+			}
+			if (!json || typeof json !== 'object') {
+				throw shortLinkError('雲端伺服器回傳的資料格式不正確，請稍後再按「重新載入」。', json);
+			}
+			if (json.ok !== true) {
+				throw shortLinkError('找不到這個短連結的分享資料，可能是連結有誤或已失效，請向分享者重新索取連結。', json);
+			}
+			var stateData;
+			try {
+				stateData = (typeof json.data === 'string') ? JSON.parse(json.data) : json.data;
+			} catch (e) {
+				throw shortLinkError('分享資料內容已損毀，無法載入，請向分享者重新索取連結。', e);
+			}
+			if (!stateData || typeof stateData !== 'object' ||
+				(stateData.c === undefined || stateData.c === null) && !Array.isArray(stateData.p)) {
+				throw shortLinkError('分享資料內容不完整，無法載入，請向分享者重新索取連結。', json);
+			}
+			return stateData;
+		}
+		function setOverlayLoading() {
+			var ov = document.getElementById('loading-overlay');
+			if (!ov) return;
+			ov.classList.remove('is-error');
+			ov.querySelector('.loading-text').textContent = '正在載入分享名單…';
+			ov.querySelector('.loading-sub').textContent = '從雲端讀取中，請稍候';
+			ov.style.display = 'flex';
+		}
+		function setOverlayError(message) {
+			var ov = document.getElementById('loading-overlay');
+			if (!ov) return;
+			ov.classList.add('is-error');
+			ov.querySelector('.loading-text').textContent = '無法載入分享名單';
+			ov.querySelector('.loading-sub').textContent = message;
+			ov.style.display = 'flex';
+			var retryBtn = document.getElementById('shortlink_retry_btn');
+			if (retryBtn) { retryBtn.disabled = false; retryBtn.focus(); }
+		}
+		function hideOverlay() {
+			var ov = document.getElementById('loading-overlay');
+			if (!ov) return;
+			ov.style.display = 'none';
+			ov.classList.remove('is-error');
+		}
+		// 回傳 true 表示成功（可關閉遮罩），false 表示失敗（遮罩已切成錯誤訊息）
+		async function loadShortLink(code) {
+			try {
+				var stateData = await fetchShortLinkState(code);
+				applyState(stateData);
+				return true;
+			} catch (e) {
+				console.error("Failed to load short link", e && e.detail !== undefined ? e.detail : e);
+				setOverlayError((e && e.userMessage) || '載入分享名單時發生未預期的錯誤，請稍後再按「重新載入」。');
+				return false;
+			}
+		}
+
+		$('#shortlink_retry_btn').click(async function(){
+			var hash = window.location.hash;
+			if (!hash.startsWith('#s=')) { hideOverlay(); return; }
+			this.disabled = true;
+			setOverlayLoading();
+			if (await loadShortLink(hash.substring(3))) {
+				setClickBind();
+				hideOverlay();
+			}
+		});
+		$('#shortlink_dismiss_btn').click(function(){
+			hideOverlay();
+		});
+
 		async function loadFromHash() {
 			const hash = window.location.hash;
 			if (hash.startsWith('#s=')) {
-				try {
-					const res = await fetch(SHORTLINK_API + '?code=' + encodeURIComponent(hash.substring(3)));
-					const json = await res.json();
-					if (json.ok) applyState(JSON.parse(json.data));
-				} catch(e) {
-					console.error("Failed to load short link", e);
-				var sub = document.querySelector('#loading-overlay .loading-sub');
-				if (sub) sub.textContent = '載入失敗，請檢查網路後重新整理';
-				}
+				return await loadShortLink(hash.substring(3));
 			} else if (hash.startsWith('#z=') || hash.startsWith('#data=')) {
 				try {
 					applyState(await decodeHash(hash));
@@ -615,10 +725,9 @@
 			}
 		}
 
-		loadFromHash().then(function(){
+		loadFromHash().then(function(ok){
 			setClickBind();
-			var ov = document.getElementById('loading-overlay');
-			if (ov) ov.style.display = 'none';
+			if (ok !== false) hideOverlay();
 		});
 
 		/*--===================
@@ -843,10 +952,15 @@
 
 			/*--- Print the Winners ---*/
 			$('#winners_list').empty();
+			// 項目名稱與名單可能來自分享連結，一律以純文字寫入，避免 XSS
 			for(var k=0; k<winner.length; k++){
-				$('#winners_list').append('<span class="pn">'+priceNames[k]+'</span>');
+				$('#winners_list').append($('<span class="pn"></span>').text(priceNames[k]));
 				for(var m=0; m<winner[k].length; m++){
-					$('#winners_list').append('<span class="pnw"><span class="pnw-rank">' + (m + 1) + '</span>' + winner[k][m] + '</span>');
+					$('#winners_list').append(
+						$('<span class="pnw"></span>')
+							.append($('<span class="pnw-rank"></span>').text(m + 1))
+							.append(document.createTextNode(winner[k][m]))
+					);
 				}
 				if(winner[k].length===0) $('#winners_list').append('<span class="pnw">--Empty--</span>');
 			}
@@ -927,7 +1041,11 @@
 	<div id="loading-overlay">
 		<div class="spinner"></div>
 		<div class="loading-text">正在載入分享名單…</div>
-		<div class="loading-sub">從雲端讀取中，請稍候</div>
+		<div class="loading-sub" role="status" aria-live="polite">從雲端讀取中，請稍候</div>
+		<div class="loading-actions">
+			<button type="button" id="shortlink_retry_btn" class="btn btn-success">重新載入</button>
+			<button type="button" id="shortlink_dismiss_btn" class="btn btn-default">關閉，改為手動輸入</button>
+		</div>
 	</div>
 	<script>
 		if (window.location.hash.startsWith('#s=')) {

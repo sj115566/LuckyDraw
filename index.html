@@ -530,6 +530,33 @@
 			Share codec: gzip + base64url (#z=), legacy #data= still readable
 		=======================--*/
 		const SHORTLINK_API = 'https://script.google.com/macros/s/AKfycbzGqL_x34mvp4J8YKSOTQF9Lwulozp_FmZTdAHUXKGHL949pW8jESg-7LgiyJzsDeKikA/exec';
+
+		/*--- Usage stats: silent, fire-and-forget; never blocks or alerts ---*/
+		function safeSessionGet(key) {
+			try { return window.sessionStorage.getItem(key); } catch (e) { return null; }
+		}
+		function safeSessionSet(key, value) {
+			try { window.sessionStorage.setItem(key, value); } catch (e) { /* storage blocked, ignore */ }
+		}
+		function trackEvent(eventName) {
+			try {
+				if (!SHORTLINK_API || typeof fetch !== 'function') return;
+				// text/plain 為 CORS simple request，不會觸發 preflight（Apps Script 不處理 OPTIONS）
+				var p = fetch(SHORTLINK_API, {
+					method: 'POST',
+					headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+					body: JSON.stringify({ action: 'track', event: eventName }),
+					keepalive: true
+				});
+				if (p && typeof p.catch === 'function') p.catch(function(){});
+			} catch (e) { /* stats are best-effort only */ }
+		}
+		// 同分頁重整不重複計算造訪
+		if (!safeSessionGet('ld-visit-tracked')) {
+			safeSessionSet('ld-visit-tracked', '1');
+			trackEvent('visit');
+		}
+
 		function bytesToB64url(bytes) {
 			let binary = '';
 			const CHUNK = 0x8000;
@@ -618,8 +645,10 @@
 			var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
 			var timer = controller ? setTimeout(function(){ controller.abort(); }, SHORTLINK_TIMEOUT_MS) : null;
 			var res;
+			// 本分頁尚未成功載入過此短碼才帶 track=1（舊版後端會忽略此參數）
+			var trackOpen = !safeSessionGet('ld-open-' + code);
 			try {
-				res = await fetch(SHORTLINK_API + '?code=' + encodeURIComponent(code), controller ? { signal: controller.signal } : undefined);
+				res = await fetch(SHORTLINK_API + '?code=' + encodeURIComponent(code) + (trackOpen ? '&track=1' : ''), controller ? { signal: controller.signal } : undefined);
 			} catch (e) {
 				if (e && e.name === 'AbortError') {
 					throw shortLinkError('連線逾時，雲端伺服器沒有回應，請稍後再按「重新載入」。', e);
@@ -684,6 +713,8 @@
 			try {
 				var stateData = await fetchShortLinkState(code);
 				applyState(stateData);
+				// 成功載入後才記錄，失敗時「重新載入」或重整仍會帶 track=1
+				safeSessionSet('ld-open-' + code, '1');
 				return true;
 			} catch (e) {
 				console.error("Failed to load short link", e && e.detail !== undefined ? e.detail : e);
@@ -717,10 +748,9 @@
 					console.error("Failed to load from URL hash", e);
 				}
 			} else {
-				if(typeof(Storage) !== "undefined"){
-					if( sessionStorage["candidates"] !== undefined ){
-						$('textarea[name=candidates]').val(sessionStorage["candidates"]);
-					}
+				var savedCandidates = safeSessionGet('candidates');
+				if (savedCandidates !== null) {
+					$('textarea[name=candidates]').val(savedCandidates);
 				}
 			}
 		}
@@ -885,9 +915,7 @@
 
 		$('#letsgo').click(function(){
 
-			if(typeof(Storage) !== "undefined"){
-				sessionStorage.setItem('candidates', $('textarea[name=candidates]').val());
-			}
+			safeSessionSet('candidates', $('textarea[name=candidates]').val());
 			re_init();
 			priceNames = [];
 
@@ -964,6 +992,12 @@
 				}
 				if(winner[k].length===0) $('#winners_list').append('<span class="pnw">--Empty--</span>');
 			}
+			// 實際有抽出至少一人才計入抽籤次數（空名單或總名額為 0 不計）
+			var drewAnyone = false;
+			for(var k=0; k<winner.length; k++){
+				if(winner[k].length > 0) { drewAnyone = true; break; }
+			}
+			if(drewAnyone) trackEvent('draw');
 			console.log('--------------ENDING--------------');
 			$('#content').fadeOut();
 			$('#footer').fadeOut(function(){

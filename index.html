@@ -223,6 +223,314 @@
 		margin: 0;
 	}
 
+	.mode-switcher-wrap {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 10px;
+		padding: 10px 12px;
+		background: #f8fafc;
+		border: 1px solid #e2e8f0;
+		border-radius: var(--radius-md);
+	}
+
+	.mode-switcher-label {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--text-muted);
+	}
+
+	.mode-switcher {
+		display: inline-flex;
+		background: #e2e8f0;
+		border-radius: var(--radius-md);
+		padding: 3px;
+		gap: 4px;
+	}
+
+	.mode-btn {
+		border: none;
+		background: transparent;
+		color: var(--text-muted);
+		font-size: 14px;
+		font-weight: 600;
+		padding: 7px 14px;
+		border-radius: 6px;
+		cursor: pointer;
+		transition: var(--transition);
+	}
+
+	.mode-btn:hover {
+		color: var(--text-main);
+	}
+
+	.mode-btn.is-active {
+		background: #ffffff;
+		color: var(--primary);
+		box-shadow: var(--shadow-sm);
+	}
+
+	#wheel_notice {
+		display: none;
+		background: #fef2f2;
+		border: 1px solid #fecaca;
+		color: #b91c1c;
+		border-radius: var(--radius-md);
+		padding: 10px 14px;
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 1.5;
+	}
+
+	/* Wheel Mode Stage */
+	#wheel_stage {
+		display: none;
+		padding: 28px 24px 32px;
+		background: #ffffff;
+		box-sizing: border-box;
+	}
+
+	#wheel_stage * {
+		box-sizing: border-box;
+	}
+
+	.wheel-header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 12px;
+		padding-bottom: 16px;
+		margin-bottom: 18px;
+		border-bottom: 1px solid #e2e8f0;
+	}
+
+	.wheel-header-info {
+		font-size: 15px;
+		font-weight: 500;
+		color: var(--text-muted);
+	}
+
+	.wheel-header-warn {
+		color: var(--danger);
+		font-weight: 700;
+		margin-left: 6px;
+	}
+
+	.wheel-header-controls {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.wheel-status-bar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-bottom: 14px;
+		text-align: center;
+	}
+
+	.wheel-prize-badge {
+		display: inline-block;
+		background: var(--warning);
+		color: #ffffff;
+		font-size: 15px;
+		font-weight: 700;
+		padding: 5px 14px;
+		border-radius: 999px;
+		box-shadow: var(--shadow-sm);
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.wheel-slot-progress {
+		font-size: 16px;
+		font-weight: 700;
+		color: var(--text-main);
+	}
+
+	.wheel-remaining {
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--text-muted);
+		background: #f1f5f9;
+		padding: 4px 10px;
+		border-radius: 999px;
+	}
+
+	.wheel-dense-notice {
+		display: none;
+		max-width: 560px;
+		margin: 0 auto 14px;
+		padding: 10px 14px;
+		background: #fffbeb;
+		border: 1px solid #fde68a;
+		color: #92400e;
+		border-radius: var(--radius-md);
+		font-size: 13.5px;
+		line-height: 1.55;
+		text-align: center;
+	}
+
+	.wheel-stage-main {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 18px;
+	}
+
+	.wheel-canvas-wrap {
+		position: relative;
+		width: min(90vw, 420px, 100%);
+		max-width: 100%;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		padding-top: 18px;
+		margin: 0 auto;
+	}
+
+	.wheel-pointer {
+		position: absolute;
+		top: 2px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 0;
+		height: 0;
+		border-left: 14px solid transparent;
+		border-right: 14px solid transparent;
+		border-top: 28px solid var(--danger);
+		filter: drop-shadow(0 3px 4px rgba(15, 23, 42, 0.28));
+		z-index: 3;
+		pointer-events: none;
+	}
+
+	#wheel_canvas {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+
+	.wheel-reveal-box {
+		width: 100%;
+		max-width: 520px;
+		padding: 18px 20px;
+		border-radius: var(--radius-lg);
+		background: linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%);
+		border: 2px solid #bae6fd;
+		text-align: center;
+		opacity: 0;
+		transform: translateY(6px);
+		transition: opacity 0.25s ease, transform 0.25s ease;
+		display: none;
+	}
+
+	.wheel-reveal-box.is-visible {
+		display: block;
+		opacity: 1;
+		transform: translateY(0);
+	}
+
+	.wheel-reveal-meta {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--text-muted);
+		margin-bottom: 6px;
+		overflow-wrap: anywhere;
+	}
+
+	.wheel-reveal-winner {
+		font-size: 32px;
+		font-weight: 800;
+		color: var(--primary-hover);
+		line-height: 1.25;
+		word-break: break-word;
+		margin-bottom: 6px;
+	}
+
+	.wheel-reveal-hint {
+		font-size: 13px;
+		color: var(--text-muted);
+	}
+
+	.wheel-actions {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 12px;
+		width: 100%;
+		max-width: 520px;
+	}
+
+	.wheel-actions .btn {
+		padding: 12px 22px;
+		font-size: 16px;
+		font-weight: 600;
+	}
+
+	#wheel_next_btn {
+		min-width: 180px;
+	}
+
+	.wheel-history-wrap {
+		display: none;
+		width: 100%;
+		margin-top: 8px;
+		padding-top: 16px;
+		border-top: 1px solid #e2e8f0;
+	}
+
+	.wheel-history-title {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--text-muted);
+		margin-bottom: 10px;
+	}
+
+	.wheel-history-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.wheel-history-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		border-radius: 999px;
+		background: #eef2ff;
+		border: 1px solid #c7d2fe;
+		color: var(--primary-hover);
+		font-size: 14px;
+		font-weight: 600;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.wheel-history-tag {
+		display: inline-block;
+		background: var(--primary);
+		color: #ffffff;
+		font-size: 12px;
+		font-weight: 700;
+		padding: 2px 8px;
+		border-radius: 999px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.wheel-reveal-box {
+			transition: none;
+		}
+	}
+
 	#letsgo {
 		width: 100%;
 		padding: 16px;
@@ -410,10 +718,21 @@
 	}
 
 	@media (max-width: 640px) {
-		#content { flex-direction: column; }
+		body { padding: 16px 10px; }
+		#content { flex-direction: column; padding: 18px 14px; }
 		.priceBox { flex-direction: column; align-items: stretch; }
 		.header-flex { flex-direction: column; align-items: flex-start; gap: 12px; }
 		#add_price { align-self: flex-end; }
+		.mode-switcher-wrap { flex-direction: column; align-items: stretch; }
+		.mode-switcher { width: 100%; }
+		.mode-btn { flex: 1; text-align: center; }
+		#wheel_stage { padding: 18px 12px 24px; }
+		.wheel-header { flex-direction: column; align-items: stretch; }
+		.wheel-header-controls { width: 100%; }
+		.wheel-header-controls .btn { flex: 1; }
+		.wheel-reveal-winner { font-size: 26px; }
+		.wheel-actions { flex-direction: column; }
+		.wheel-actions .btn { width: 100%; }
 		.results-header { flex-direction: column; align-items: flex-start; gap: 16px; }
 		.results-header-actions { width: 100%; display: flex; flex-direction: column; }
 		.results-header-actions button { width: 100%; }
@@ -516,6 +835,7 @@
 	</style>
 	<script src="lib/jquery-1.11.3.min.js"></script>
 	<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+	<script src="wheel.js"></script>
 	<script>
 	$(document).ready(function(){
 
@@ -523,8 +843,52 @@
 			UI & Works before start. 
 		=======================--*/
 		$('#results').hide();
+		$('#wheel_stage').hide();
 		$('#letsgo').fadeOut();
 		$('#letsgo').fadeIn('slow');
+
+		var drawMode = 'list';
+		function clearWheelNotice() {
+			$('#wheel_notice').hide().text('');
+		}
+		function showWheelNotice(msg) {
+			$('#wheel_notice').text(msg).show();
+		}
+		function setDrawMode(mode) {
+			drawMode = (mode === 'wheel') ? 'wheel' : 'list';
+			$('.mode-btn').each(function(){
+				var active = $(this).data('mode') === drawMode;
+				$(this).toggleClass('is-active', active).attr('aria-selected', active ? 'true' : 'false');
+			});
+			clearWheelNotice();
+		}
+		$('.mode-btn').click(function(){
+			setDrawMode($(this).data('mode'));
+		});
+		$('textarea[name=candidates]').on('input', clearWheelNotice);
+
+		var wheelController = window.LuckyWheel ? window.LuckyWheel.create({
+			stage: document.getElementById('wheel_stage'),
+			canvasWrap: document.getElementById('wheel_canvas_wrap'),
+			canvas: document.getElementById('wheel_canvas'),
+			candidatesInfo: document.getElementById('wheel_candidates_info'),
+			candidatesWarn: document.getElementById('wheel_candidates_warn'),
+			prizeBadge: document.getElementById('wheel_prize_badge'),
+			slotProgress: document.getElementById('wheel_slot_progress'),
+			remainingCount: document.getElementById('wheel_remaining_count'),
+			denseNotice: document.getElementById('wheel_dense_notice'),
+			revealBox: document.getElementById('wheel_reveal_box'),
+			revealMeta: document.getElementById('wheel_reveal_meta'),
+			revealWinner: document.getElementById('wheel_reveal_winner'),
+			revealHint: document.getElementById('wheel_reveal_hint'),
+			nextBtn: document.getElementById('wheel_next_btn'),
+			skipBtn: document.getElementById('wheel_skip_btn'),
+			backBtn: document.getElementById('wheel_back_btn'),
+			muteBtn: document.getElementById('wheel_mute_btn'),
+			historyWrap: document.getElementById('wheel_history_wrap'),
+			historyList: document.getElementById('wheel_history_list')
+		}) : null;
+		window.luckyWheelInstance = wheelController;
 		
 		/*--===================
 			Share codec: gzip + base64url (#z=), legacy #data= still readable
@@ -627,6 +991,7 @@
 					$('#price_list').append($box);
 				}
 			}
+			setDrawMode(stateData.m === 'wheel' ? 'wheel' : 'list');
 			return true;
 		}
 
@@ -773,6 +1138,9 @@
 					prices.push({name: pName, count: tmpCount});
 				});
 				var stateData = { c: candidates, p: prices };
+				if (drawMode === 'wheel') {
+					stateData.m = 'wheel';
+				}
 				const stateJson = JSON.stringify(stateData);
 				let cacheKey = null;
 				try {
@@ -871,6 +1239,8 @@
 		});
 		$('#restart').click(function(){ document.location.reload(); });
 		$('#go_back').click(function(){
+			if (wheelController) wheelController.stop();
+			$('#wheel_stage').hide();
 			$('#results').fadeOut(function(){
 				$('#content').fadeIn();
 				$('#footer').fadeIn();
@@ -942,12 +1312,16 @@
 				candidates.push(p);
 			}
 			showArray('[init] ', candidates);
+			var initialCandidates = candidates.slice();
+			var candidatesSummaryText = '本次共' + candidates.length + '位抽籤者';
+			var warningText = '';
 			var warningMessage = '';
 			/*--- Candidates' Data check ---*/
 			if(candidates.length<temp_total_count){
+				warningText = '(注意：參與人數少於項目總名額！)';
 				warningMessage = ' <span style="color:red; font-weight:bold;">(注意：參與人數少於項目總名額！)</span>';
 			}
-			$('#candidates_count').html('本次共'+candidates.length+'位抽籤者' + warningMessage);
+			$('#candidates_count').html(candidatesSummaryText + warningMessage);
 
 			/*--- Main work ---*/
 			for(var j=0; j<price_count; j++){
@@ -979,24 +1353,85 @@
 			}
 
 			/*--- Print the Winners ---*/
-			$('#winners_list').empty();
-			// 項目名稱與名單可能來自分享連結，一律以純文字寫入，避免 XSS
-			for(var k=0; k<winner.length; k++){
-				$('#winners_list').append($('<span class="pn"></span>').text(priceNames[k]));
-				for(var m=0; m<winner[k].length; m++){
-					$('#winners_list').append(
-						$('<span class="pnw"></span>')
-							.append($('<span class="pnw-rank"></span>').text(m + 1))
-							.append(document.createTextNode(winner[k][m]))
-					);
+			function renderWinnersList() {
+				$('#winners_list').empty();
+				// 項目名稱與名單可能來自分享連結，一律以純文字寫入，避免 XSS
+				for(var k=0; k<winner.length; k++){
+					$('#winners_list').append($('<span class="pn"></span>').text(priceNames[k]));
+					for(var m=0; m<winner[k].length; m++){
+						$('#winners_list').append(
+							$('<span class="pnw"></span>')
+								.append($('<span class="pnw-rank"></span>').text(m + 1))
+								.append(document.createTextNode(winner[k][m]))
+						);
+					}
+					if(winner[k].length===0) $('#winners_list').append('<span class="pnw">--Empty--</span>');
 				}
-				if(winner[k].length===0) $('#winners_list').append('<span class="pnw">--Empty--</span>');
 			}
+
 			// 實際有抽出至少一人才計入抽籤次數（空名單或總名額為 0 不計）
 			var drewAnyone = false;
 			for(var k=0; k<winner.length; k++){
 				if(winner[k].length > 0) { drewAnyone = true; break; }
 			}
+
+			if (drawMode === 'wheel' && wheelController) {
+				var drawQueue = [];
+				for (var qi = 0; qi < winner.length; qi++) {
+					for (var qm = 0; qm < winner[qi].length; qm++) {
+						var targetWinner = winner[qi][qm];
+						var remainSame = 0;
+						for (var qr = qm + 1; qr < winner[qi].length; qr++) {
+							if (winner[qi][qr] === targetWinner) remainSame++;
+						}
+						drawQueue.push({
+							prizeIndex: qi,
+							prizeName: priceNames[qi],
+							slotIndex: qm + 1,
+							prizeTotal: winner[qi].length,
+							winnerName: targetWinner,
+							remainingSamePrizeOccurrences: remainSame
+						});
+					}
+				}
+				if (drawQueue.length === 0) {
+					if (initialCandidates.length === 0) {
+						showWheelNotice('目前參與名單為空，請先輸入至少 1 位參與者才能啟動轉盤模式。');
+					} else {
+						showWheelNotice('目前項目總名額為 0，請先設定至少 1 個抽出名額才能啟動轉盤模式。');
+					}
+					return;
+				}
+				clearWheelNotice();
+				renderWinnersList();
+				if (drewAnyone) trackEvent('draw');
+				console.log('--------------ENDING--------------');
+				$('#content').hide();
+				$('#footer').hide();
+				$('#results').hide();
+				$('#wheel_stage').show();
+				wheelController.start({
+					initialCandidates: initialCandidates,
+					drawQueue: drawQueue,
+					candidatesSummaryText: candidatesSummaryText,
+					warningText: warningText,
+					onComplete: function () {
+						$('#wheel_stage').fadeOut(180, function () {
+							$('#results').fadeIn(180);
+						});
+					},
+					onBack: function () {
+						$('#wheel_stage').fadeOut(180, function () {
+							$('#content').fadeIn(180);
+							$('#footer').fadeIn(180);
+						});
+					}
+				});
+				return;
+			}
+
+			clearWheelNotice();
+			renderWinnersList();
 			if(drewAnyone) trackEvent('draw');
 			console.log('--------------ENDING--------------');
 			$('#content').fadeOut();
@@ -1047,16 +1482,19 @@
 			$('.decrease').off('click').on('click', function(){
 				var val = parseInt( $(this).siblings('.count').val() ) || 0;
 				if(val>=1) $(this).siblings('.count').val(val-1);
+				clearWheelNotice();
 			});
 			$('.increase').off('click').on('click', function(){
 				var val = parseInt( $(this).siblings('.count').val() ) || 0;
 				$(this).siblings('.count').val(val+1);
+				clearWheelNotice();
 			});
 			$('.count').off('blur').on('blur', function(){
 				var val = parseInt( $(this).val() );
 				if(isNaN(val) || val < 0) {
 					$(this).val(0);
 				}
+				clearWheelNotice();
 			});
 			$('.remove-price').off('click').on('click', function(){
 				if ($('#price_list .priceBox').length > 1) {
@@ -1123,10 +1561,18 @@ Stan Shih</textarea>
 					</div>
 				</div>
 				<div class="action-area">
+					<div class="mode-switcher-wrap">
+						<span class="mode-switcher-label">抽籤模式</span>
+						<div class="mode-switcher" role="tablist" aria-label="抽籤模式切換">
+							<button type="button" class="mode-btn is-active" id="mode_list_btn" data-mode="list" role="tab" aria-selected="true">快速列表</button>
+							<button type="button" class="mode-btn" id="mode_wheel_btn" data-mode="wheel" role="tab" aria-selected="false">轉盤模式</button>
+						</div>
+					</div>
 					<div class="draw-remaining-box">
 						<input type="checkbox" id="draw_remaining">
 						<label for="draw_remaining">將剩下的人也依序抽出</label>
 					</div>
+					<div id="wheel_notice" role="alert" aria-live="polite"></div>
 					<button id="letsgo" class="btn btn-success">開始抽籤！</button>
 				</div>
 			</div>
@@ -1137,6 +1583,49 @@ Stan Shih</textarea>
 			<span>2. 抽籤順序為： 項目#1 → 項目#2 → ...... → 項目#N。<br /></span>
 			<span>3. 每一輪項目的名單皆會排除上一輪的中籤者。<br /></span>
 			<span>4. 亂數抽取算法採用 <a href="http://stackoverflow.com/a/2450976" target="_blank">The Fisher-Yates (aka Knuth) shuffle</a><br /></span>
+		</div>
+		<div id="wheel_stage" aria-live="polite">
+			<div class="wheel-header">
+				<div class="wheel-header-info">
+					<span id="wheel_candidates_info"></span>
+					<span id="wheel_candidates_warn" class="wheel-header-warn" style="display:none;"></span>
+				</div>
+				<div class="wheel-header-controls">
+					<button type="button" id="wheel_mute_btn" class="btn btn-default btn-sm" aria-pressed="false">🔊 音效：開</button>
+					<button type="button" id="wheel_back_btn" class="btn btn-default btn-sm">返回修改</button>
+				</div>
+			</div>
+
+			<div class="wheel-status-bar">
+				<span id="wheel_prize_badge" class="wheel-prize-badge"></span>
+				<span id="wheel_slot_progress" class="wheel-slot-progress"></span>
+				<span id="wheel_remaining_count" class="wheel-remaining"></span>
+			</div>
+
+			<div id="wheel_dense_notice" class="wheel-dense-notice" role="status"></div>
+
+			<div class="wheel-stage-main">
+				<div id="wheel_canvas_wrap" class="wheel-canvas-wrap">
+					<div class="wheel-pointer" aria-hidden="true"></div>
+					<canvas id="wheel_canvas" aria-label="抽籤轉盤"></canvas>
+				</div>
+
+				<div id="wheel_reveal_box" class="wheel-reveal-box" role="status" aria-live="assertive">
+					<div id="wheel_reveal_meta" class="wheel-reveal-meta"></div>
+					<div id="wheel_reveal_winner" class="wheel-reveal-winner"></div>
+					<div id="wheel_reveal_hint" class="wheel-reveal-hint"></div>
+				</div>
+
+				<div class="wheel-actions">
+					<button type="button" id="wheel_next_btn" class="btn btn-success">下一位（旋轉）</button>
+					<button type="button" id="wheel_skip_btn" class="btn btn-default">略過動畫直接出全部結果</button>
+				</div>
+
+				<div id="wheel_history_wrap" class="wheel-history-wrap">
+					<div class="wheel-history-title">目前已抽出名單</div>
+					<div id="wheel_history_list" class="wheel-history-list"></div>
+				</div>
+			</div>
 		</div>
 		<div id="results">
 			<div class="results-header">

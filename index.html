@@ -228,10 +228,17 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 12px;
+		flex-wrap: wrap;
+		gap: 12px 20px;
 		padding: 12px 24px;
 		background: #f8fafc;
 		border-bottom: 1px solid #e2e8f0;
+	}
+
+	.mode-bar-group {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
 	}
 
 	.mode-switcher-label {
@@ -268,6 +275,85 @@
 		background: #ffffff;
 		color: var(--primary);
 		box-shadow: var(--shadow-sm);
+	}
+
+	/* Shared Remove-Winner Toggle */
+	.remove-toggle-wrap {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		margin: 0;
+		padding: 7px 14px;
+		background: #ffffff;
+		border: 1px solid #cbd5e1;
+		border-radius: 999px;
+		cursor: pointer;
+		user-select: none;
+		transition: var(--transition);
+	}
+
+	.remove-toggle-wrap:hover {
+		border-color: var(--primary);
+	}
+
+	.remove-toggle-wrap input[type="checkbox"] {
+		position: absolute;
+		opacity: 0;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		pointer-events: none;
+	}
+
+	.toggle-track {
+		position: relative;
+		display: inline-block;
+		width: 40px;
+		height: 22px;
+		background: #cbd5e1;
+		border-radius: 999px;
+		flex-shrink: 0;
+		transition: background-color 0.2s ease;
+	}
+
+	.toggle-thumb {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 18px;
+		height: 18px;
+		background: #ffffff;
+		border-radius: 50%;
+		box-shadow: var(--shadow-sm);
+		transition: transform 0.2s ease;
+	}
+
+	.remove-toggle-wrap input[type="checkbox"]:checked + .toggle-track {
+		background: var(--secondary);
+	}
+
+	.remove-toggle-wrap input[type="checkbox"]:checked + .toggle-track .toggle-thumb {
+		transform: translateX(18px);
+	}
+
+	.remove-toggle-wrap input[type="checkbox"]:focus-visible + .toggle-track {
+		box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.35);
+	}
+
+	.remove-toggle-wrap.is-disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.remove-toggle-text {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--text-main);
+		line-height: 1.3;
+	}
+
+	.draw-remaining-box.is-hidden {
+		display: none;
 	}
 
 	#wheel_editor_divider {
@@ -874,10 +960,13 @@
 
 	@media (max-width: 640px) {
 		body { padding: 16px 10px; }
-		#mode_bar { padding: 10px 12px; flex-direction: column; align-items: stretch; gap: 6px; }
+		#mode_bar { padding: 10px 12px; flex-direction: column; align-items: stretch; gap: 10px; }
+		.mode-bar-group { flex-direction: column; align-items: stretch; gap: 6px; }
 		.mode-switcher-label { text-align: center; }
 		.mode-switcher { width: 100%; }
 		.mode-btn { flex: 1; text-align: center; padding: 9px 10px; }
+		.remove-toggle-wrap { width: 100%; justify-content: center; padding: 9px 12px; }
+		.remove-toggle-text { font-size: 13.5px; }
 		#wheel_editor_divider { padding: 10px 14px; }
 		#content { flex-direction: column; padding: 18px 14px; }
 		.priceBox { flex-direction: column; align-items: stretch; }
@@ -1007,10 +1096,11 @@
 		$('#letsgo').fadeIn('slow');
 
 		var drawMode = 'list';
+		var removeOnWin = true;
 		var prizeIdSeq = 0;
 		var wheelSession = {
 			winnersByPrizeId: {},
-			excludedNames: {},
+			committedByPrizeId: {},
 			drawnRecords: [],
 			extraRemainingWinners: [],
 			selectedPrizeId: null,
@@ -1036,6 +1126,44 @@
 		function showPriceInlineNotice(msg) {
 			$('#price_inline_notice').text(msg).show();
 		}
+
+		function countUniqueCandidates(list) {
+			var seen = {};
+			var uniqueCount = 0;
+			for (var i = 0; i < list.length; i++) {
+				if (!Object.prototype.hasOwnProperty.call(seen, list[i])) {
+					seen[list[i]] = true;
+					uniqueCount += 1;
+				}
+			}
+			return uniqueCount;
+		}
+
+		function updateDrawRemainingUI() {
+			var $box = $('.draw-remaining-box');
+			var $chk = $('#draw_remaining');
+			if (removeOnWin) {
+				$box.removeClass('is-hidden');
+				$chk.prop('disabled', false);
+			} else {
+				$chk.prop('checked', false).prop('disabled', true);
+				$box.addClass('is-hidden');
+			}
+		}
+
+		function setRemoveOnWin(flag) {
+			removeOnWin = !!flag;
+			$('#remove_winner_toggle').prop('checked', removeOnWin);
+			updateDrawRemainingUI();
+			clearPriceInlineNotice();
+			if (drawMode === 'wheel' && wheelController) {
+				if (!wheelController.isSpinning()) {
+					wheelController.flushPendingRemoval();
+					syncWheelFromInputs();
+				}
+			}
+		}
+		updateDrawRemainingUI();
 
 		function parseCandidatesFromInput() {
 			var list = [];
@@ -1063,10 +1191,30 @@
 			return prizes;
 		}
 
-		function getAvailableWheelPool(rawCandidates) {
+		function getExcludedMapForPrize(prizeId) {
+			var excluded = {};
+			if (removeOnWin) {
+				var keys = Object.keys(wheelSession.committedByPrizeId);
+				for (var i = 0; i < keys.length; i++) {
+					var arr = wheelSession.committedByPrizeId[keys[i]] || [];
+					for (var j = 0; j < arr.length; j++) {
+						excluded[arr[j]] = true;
+					}
+				}
+			} else if (prizeId) {
+				var prizeArr = wheelSession.committedByPrizeId[prizeId] || [];
+				for (var k = 0; k < prizeArr.length; k++) {
+					excluded[prizeArr[k]] = true;
+				}
+			}
+			return excluded;
+		}
+
+		function getAvailableWheelPool(rawCandidates, prizeId) {
+			var excluded = getExcludedMapForPrize(prizeId);
 			var pool = [];
 			for (var i = 0; i < rawCandidates.length; i++) {
-				if (!wheelSession.excludedNames[rawCandidates[i]]) {
+				if (!Object.prototype.hasOwnProperty.call(excluded, rawCandidates[i])) {
 					pool.push(rawCandidates[i]);
 				}
 			}
@@ -1126,14 +1274,19 @@
 			var spinning = wheelController.isSpinning();
 			if (spinning && !opts.allowDuringSpin) return;
 
+			$('#remove_winner_toggle').prop('disabled', spinning);
+			$('.remove-toggle-wrap').toggleClass('is-disabled', spinning);
+
 			var rawCandidates = parseCandidatesFromInput();
+			var uniqueCandidateCount = countUniqueCandidates(rawCandidates);
 			var prizes = parsePrizesFromDOM();
-			var availablePool = getAvailableWheelPool(rawCandidates);
 
 			var totalSlots = 0;
 			var totalDrawn = 0;
 			var totalRemainingSlots = 0;
+			var maxPrizeCount = 0;
 			var firstUnfinished = null;
+			var firstOversizedUnfinished = null;
 
 			for (var i = 0; i < prizes.length; i++) {
 				var pr = prizes[i];
@@ -1142,11 +1295,16 @@
 				pr.remainingSlots = Math.max(0, pr.count - pr.drawnCount);
 				pr.isCompleted = pr.count > 0 && pr.drawnCount >= pr.count;
 				pr.isZero = pr.count === 0;
+				pr.exceedsCandidates = !removeOnWin && pr.count > uniqueCandidateCount;
 				totalSlots += pr.count;
 				totalDrawn += pr.drawnCount;
 				totalRemainingSlots += pr.remainingSlots;
+				if (pr.count > maxPrizeCount) maxPrizeCount = pr.count;
 				if (!firstUnfinished && pr.remainingSlots > 0) {
 					firstUnfinished = pr;
+				}
+				if (!firstOversizedUnfinished && pr.remainingSlots > 0 && pr.exceedsCandidates) {
+					firstOversizedUnfinished = pr;
 				}
 			}
 
@@ -1157,12 +1315,24 @@
 				selected = firstUnfinished;
 			}
 
+			var activePrizeId = selected ? selected.id : null;
+			var availablePool = getAvailableWheelPool(rawCandidates, activePrizeId);
+
 			// Header summary
-			$('#wheel_candidates_info').text('總名單 ' + rawCandidates.length + ' 人 · 轉盤剩餘 ' + availablePool.length + ' 人');
-			if (rawCandidates.length < totalSlots) {
-				$('#wheel_candidates_warn').text('(注意：參與人數少於項目總名額！)').show();
+			if (removeOnWin) {
+				$('#wheel_candidates_info').text('總名單 ' + rawCandidates.length + ' 人 · 轉盤剩餘 ' + availablePool.length + ' 人');
+				if (rawCandidates.length < totalSlots) {
+					$('#wheel_candidates_warn').text('(注意：參與人數少於項目總名額！)').show();
+				} else {
+					$('#wheel_candidates_warn').text('').hide();
+				}
 			} else {
-				$('#wheel_candidates_warn').text('').hide();
+				$('#wheel_candidates_info').text('總名單 ' + rawCandidates.length + ' 人（允許跨項目重複）· 本項可抽 ' + availablePool.length + ' 人');
+				if (maxPrizeCount > uniqueCandidateCount) {
+					$('#wheel_candidates_warn').text('(注意：有項目名額大於可抽參與人數！)').show();
+				} else {
+					$('#wheel_candidates_warn').text('').hide();
+				}
 			}
 
 			// Render Prize Picker (pure DOM / textContent for XSS safety)
@@ -1229,7 +1399,7 @@
 				$('#wheel_prize_badge').text('尚未設定名額').show();
 				$('#wheel_slot_progress').text('請在下方設定至少 1 個抽出名額');
 			}
-			$('#wheel_remaining_count').text('轉盤剩餘 ' + availablePool.length + ' 人');
+			$('#wheel_remaining_count').text((removeOnWin ? '轉盤剩餘 ' : '本項可抽 ') + availablePool.length + ' 人');
 
 			// Sync canvas pool
 			if (!opts.skipPoolSync) {
@@ -1237,18 +1407,27 @@
 			}
 
 			// Notices & button states
-			var canSpin = !spinning && selected !== null && availablePool.length > 0;
-			var canDrawAll = !spinning && availablePool.length > 0 && (totalRemainingSlots > 0 || ($('#draw_remaining').is(':checked') && availablePool.length > 0));
+			var selectedOversized = !removeOnWin && selected && selected.exceedsCandidates;
 			var allDone = totalSlots > 0 && totalRemainingSlots === 0;
+			var canSpin = !spinning && selected !== null && availablePool.length > 0 && !selectedOversized;
+			var canDrawAll = !spinning && rawCandidates.length > 0 && !firstOversizedUnfinished && (
+				removeOnWin
+					? (availablePool.length > 0 && (totalRemainingSlots > 0 || $('#draw_remaining').is(':checked')))
+					: (totalRemainingSlots > 0)
+			);
 
 			if (rawCandidates.length === 0) {
 				setWheelStageNotice('目前參與名單為空，請在下方輸入至少 1 位參與者，轉盤將即時更新。', 'warn');
 			} else if (totalSlots === 0) {
 				setWheelStageNotice('目前所有項目名額皆為 0，請在下方增加名額才能開始旋轉。', 'warn');
+			} else if (selectedOversized) {
+				setWheelStageNotice('「' + selected.name + '」名額（' + selected.count + '）大於可抽參與人數（' + uniqueCandidateCount + '），因同一項目內不可重複中籤，請調整名額或補充名單！', 'warn');
 			} else if (allDone) {
 				setWheelStageNotice('所有項目皆已抽滿！可點擊「檢視總結果頁與匯出 CSV」查看完整名單，或按「重設本輪」重新抽籤。', 'success');
 			} else if (availablePool.length === 0) {
 				setWheelStageNotice('轉盤名單已全部抽出，沒有剩餘參與者可繼續抽籤。可檢視總結果頁或於下方補充名單。', 'warn');
+			} else if (firstOversizedUnfinished) {
+				setWheelStageNotice('提醒：「' + firstOversizedUnfinished.name + '」名額（' + firstOversizedUnfinished.count + '）大於可抽參與人數（' + uniqueCandidateCount + '），抽該項目或一次抽完前請先調整名額或補充名單。', 'warn');
 			} else {
 				setWheelStageNotice('', '');
 			}
@@ -1256,8 +1435,10 @@
 			var $spinBtn = $('#wheel_spin_btn');
 			if (spinning) {
 				$spinBtn.prop('disabled', true).text('旋轉抽籤中…');
-			} else if (selected && availablePool.length > 0) {
+			} else if (canSpin) {
 				$spinBtn.prop('disabled', false).text('轉動轉盤！（抽 ' + selected.name + '）');
+			} else if (selectedOversized) {
+				$spinBtn.prop('disabled', true).text('名額大於參與人數');
 			} else if (allDone) {
 				$spinBtn.prop('disabled', true).text('所有項目皆已完成');
 			} else {
@@ -1281,7 +1462,7 @@
 		function resetWheelSession(skipSync) {
 			if (wheelController) wheelController.stop(true);
 			wheelSession.winnersByPrizeId = {};
-			wheelSession.excludedNames = {};
+			wheelSession.committedByPrizeId = {};
 			wheelSession.drawnRecords = [];
 			wheelSession.extraRemainingWinners = [];
 			wheelSession.selectedPrizeId = null;
@@ -1328,14 +1509,18 @@
 			syncWheelFromInputs();
 
 			var rawCandidates = parseCandidatesFromInput();
+			var uniqueCount = countUniqueCandidates(rawCandidates);
 			var prizes = parsePrizesFromDOM();
-			var availablePool = getAvailableWheelPool(rawCandidates);
-
 			var selected = getSelectedPrize(prizes);
 			if (!selected) {
 				syncWheelFromInputs();
 				return;
 			}
+			if (!removeOnWin && selected.count > uniqueCount) {
+				syncWheelFromInputs();
+				return;
+			}
+			var availablePool = getAvailableWheelPool(rawCandidates, selected.id);
 			var alreadyDrawn = wheelSession.winnersByPrizeId[selected.id] || [];
 			if (alreadyDrawn.length >= selected.count || availablePool.length === 0) {
 				syncWheelFromInputs();
@@ -1344,7 +1529,7 @@
 
 			safeSessionSet('candidates', $('textarea[name=candidates]').val());
 
-			// Original Fisher-Yates shuffle on current remaining pool
+			// Original Fisher-Yates shuffle on current available pool
 			var shuffledPool = availablePool.slice();
 			shuffle(shuffledPool);
 			var pickedWinner = shuffledPool[0];
@@ -1379,11 +1564,16 @@
 					});
 					// Keep winner visible on wheel during pause; update picker/history/buttons now
 					syncWheelFromInputs({ skipPoolSync: true });
-					return '稍後將自動移出已中籤者並更新轉盤，可隨時切換項目或按「轉動轉盤！」繼續';
+					if (removeOnWin) {
+						return '稍後將自動移出已中籤者並更新轉盤，可隨時切換項目或按「轉動轉盤！」繼續';
+					}
+					return '已計入「' + doneStep.prizeName + '」（同一項目內不重複），切換其他項目時完整名單仍保留';
 				},
 				onPostPauseRemove: function (doneStep) {
-					// Same-name exclusion consistent with original list mode
-					wheelSession.excludedNames[doneStep.winnerName] = true;
+					if (!wheelSession.committedByPrizeId[doneStep.prizeId]) {
+						wheelSession.committedByPrizeId[doneStep.prizeId] = [];
+					}
+					wheelSession.committedByPrizeId[doneStep.prizeId].push(doneStep.winnerName);
 					syncWheelFromInputs();
 				},
 				onAfterRemoveHint: function () {
@@ -1396,33 +1586,43 @@
 					if (remSlots === 0) {
 						return '所有項目名額皆已抽出！可點擊下方「檢視總結果頁與匯出 CSV」查看完整名單';
 					}
-					return '已移出中籤者並更新轉盤，可選擇下一個項目並點擊「轉動轉盤！」';
+					if (removeOnWin) {
+						return '已移出中籤者並更新轉盤，可選擇下一個項目並點擊「轉動轉盤！」';
+					}
+					return '已更新本項目可抽名單，可繼續抽本項目或切換至其他項目';
 				}
 			});
 		}
 
 		function buildResultsFromWheelSession() {
 			var rawCandidates = parseCandidatesFromInput();
+			var uniqueCount = countUniqueCandidates(rawCandidates);
 			var prizes = parsePrizesFromDOM();
 			var totalSlots = 0;
+			var maxPrizeCount = 0;
 
 			re_init();
 			for (var i = 0; i < prizes.length; i++) {
 				var pr = prizes[i];
 				totalSlots += pr.count;
+				if (pr.count > maxPrizeCount) maxPrizeCount = pr.count;
 				priceNames.push(pr.name);
 				volume.push(pr.count);
 				winner.push((wheelSession.winnersByPrizeId[pr.id] || []).slice());
 			}
-			if (wheelSession.extraRemainingWinners.length > 0) {
+			if (removeOnWin && wheelSession.extraRemainingWinners.length > 0) {
 				priceNames.push('其他未中籤者');
 				winner.push(wheelSession.extraRemainingWinners.slice());
 			}
 
 			var candidatesSummaryText = '本次共' + rawCandidates.length + '位抽籤者';
 			var warningMessage = '';
-			if (rawCandidates.length < totalSlots) {
-				warningMessage = ' <span style="color:red; font-weight:bold;">(注意：參與人數少於項目總名額！)</span>';
+			if (removeOnWin) {
+				if (rawCandidates.length < totalSlots) {
+					warningMessage = ' <span style="color:red; font-weight:bold;">(注意：參與人數少於項目總名額！)</span>';
+				}
+			} else if (maxPrizeCount > uniqueCount) {
+				warningMessage = ' <span style="color:red; font-weight:bold;">(注意：有項目名額大於可抽參與人數！)</span>';
 			}
 			$('#candidates_count').html(candidatesSummaryText + warningMessage);
 			renderWinnersList();
@@ -1447,12 +1647,19 @@
 			wheelController.stop(true);
 
 			var rawCandidates = parseCandidatesFromInput();
+			var uniqueCount = countUniqueCandidates(rawCandidates);
 			var prizes = parsePrizesFromDOM();
-			var availablePool = getAvailableWheelPool(rawCandidates);
 
 			var totalSlots = 0;
-			for (var i = 0; i < prizes.length; i++) totalSlots += prizes[i].count;
-			if (rawCandidates.length === 0 || (totalSlots === 0 && !$('#draw_remaining').is(':checked'))) {
+			for (var i = 0; i < prizes.length; i++) {
+				totalSlots += prizes[i].count;
+				var alreadyCnt = (wheelSession.winnersByPrizeId[prizes[i].id] || []).length;
+				if (!removeOnWin && prizes[i].count > alreadyCnt && prizes[i].count > uniqueCount) {
+					syncWheelFromInputs();
+					return;
+				}
+			}
+			if (rawCandidates.length === 0 || (totalSlots === 0 && !(removeOnWin && $('#draw_remaining').is(':checked')))) {
 				syncWheelFromInputs();
 				return;
 			}
@@ -1460,37 +1667,65 @@
 			safeSessionSet('candidates', $('textarea[name=candidates]').val());
 
 			var drewAny = false;
-			for (var p = 0; p < prizes.length; p++) {
-				var pr = prizes[p];
-				if (!wheelSession.winnersByPrizeId[pr.id]) {
-					wheelSession.winnersByPrizeId[pr.id] = [];
+			if (removeOnWin) {
+				var availablePool = getAvailableWheelPool(rawCandidates, null);
+				for (var p = 0; p < prizes.length; p++) {
+					var pr = prizes[p];
+					if (!wheelSession.winnersByPrizeId[pr.id]) wheelSession.winnersByPrizeId[pr.id] = [];
+					if (!wheelSession.committedByPrizeId[pr.id]) wheelSession.committedByPrizeId[pr.id] = [];
+					var drawnArr = wheelSession.winnersByPrizeId[pr.id];
+					var committedArr = wheelSession.committedByPrizeId[pr.id];
+					var needed = Math.max(0, pr.count - drawnArr.length);
+					for (var s = 0; s < needed && availablePool.length > 0; s++) {
+						shuffle(availablePool);
+						var picked = availablePool[0];
+						drawnArr.push(picked);
+						committedArr.push(picked);
+						wheelSession.drawnRecords.push({
+							prizeId: pr.id,
+							prizeName: pr.name,
+							slotIndex: drawnArr.length,
+							winnerName: picked
+						});
+						availablePool = availablePool.filter(function(name){ return name !== picked; });
+						drewAny = true;
+					}
 				}
-				var drawnArr = wheelSession.winnersByPrizeId[pr.id];
-				var needed = Math.max(0, pr.count - drawnArr.length);
-				for (var s = 0; s < needed && availablePool.length > 0; s++) {
+
+				if ($('#draw_remaining').is(':checked') && availablePool.length > 0) {
 					shuffle(availablePool);
-					var picked = availablePool[0];
-					drawnArr.push(picked);
-					wheelSession.drawnRecords.push({
-						prizeId: pr.id,
-						prizeName: pr.name,
-						slotIndex: drawnArr.length,
-						winnerName: picked
-					});
-					wheelSession.excludedNames[picked] = true;
-					availablePool = availablePool.filter(function(name){ return name !== picked; });
+					for (var r = 0; r < availablePool.length; r++) {
+						wheelSession.extraRemainingWinners.push(availablePool[r]);
+					}
+					availablePool = [];
 					drewAny = true;
 				}
-			}
-
-			if ($('#draw_remaining').is(':checked') && availablePool.length > 0) {
-				shuffle(availablePool);
-				for (var r = 0; r < availablePool.length; r++) {
-					wheelSession.extraRemainingWinners.push(availablePool[r]);
-					wheelSession.excludedNames[availablePool[r]] = true;
+			} else {
+				// Allow cross-prize repeats; within each prize exclude only that prize's already-drawn winners
+				for (var p2 = 0; p2 < prizes.length; p2++) {
+					var pr2 = prizes[p2];
+					if (!wheelSession.winnersByPrizeId[pr2.id]) wheelSession.winnersByPrizeId[pr2.id] = [];
+					if (!wheelSession.committedByPrizeId[pr2.id]) wheelSession.committedByPrizeId[pr2.id] = [];
+					var drawnArr2 = wheelSession.winnersByPrizeId[pr2.id];
+					var committedArr2 = wheelSession.committedByPrizeId[pr2.id];
+					var needed2 = Math.max(0, pr2.count - drawnArr2.length);
+					if (needed2 <= 0) continue;
+					var prizePool = getAvailableWheelPool(rawCandidates, pr2.id);
+					for (var s2 = 0; s2 < needed2 && prizePool.length > 0; s2++) {
+						shuffle(prizePool);
+						var picked2 = prizePool[0];
+						drawnArr2.push(picked2);
+						committedArr2.push(picked2);
+						wheelSession.drawnRecords.push({
+							prizeId: pr2.id,
+							prizeName: pr2.name,
+							slotIndex: drawnArr2.length,
+							winnerName: picked2
+						});
+						prizePool = prizePool.filter(function(name){ return name !== picked2; });
+						drewAny = true;
+					}
 				}
-				availablePool = [];
-				drewAny = true;
 			}
 
 			if (drewAny && !wheelSession.drawTracked) {
@@ -1506,11 +1741,16 @@
 			setDrawMode($(this).data('mode'));
 		});
 
+		$('#remove_winner_toggle').on('change', function(){
+			setRemoveOnWin($(this).is(':checked'));
+		});
+
 		$('#wheel_prize_picker').on('click', '.wheel-prize-chip', function(){
 			if (!wheelController || wheelController.isSpinning()) return;
 			if ($(this).prop('disabled')) return;
 			var pid = $(this).attr('data-prize-id');
 			if (!pid) return;
+			wheelController.flushPendingRemoval();
 			wheelSession.selectedPrizeId = pid;
 			syncWheelFromInputs();
 		});
@@ -1650,6 +1890,7 @@
 			}
 			resetWheelSession(true);
 			setClickBind();
+			setRemoveOnWin(stateData.r !== 1 && stateData.r !== true);
 			setDrawMode(stateData.m === 'wheel' ? 'wheel' : 'list');
 			return true;
 		}
@@ -1803,6 +2044,9 @@
 				var stateData = { c: candidates, p: prices };
 				if (drawMode === 'wheel') {
 					stateData.m = 'wheel';
+				}
+				if (!removeOnWin) {
+					stateData.r = 1;
 				}
 				const stateJson = JSON.stringify(stateData);
 				let cacheKey = null;
@@ -1977,6 +2221,7 @@
 
 		$('#letsgo').click(function(){
 
+			clearPriceInlineNotice();
 			safeSessionSet('candidates', $('textarea[name=candidates]').val());
 			re_init();
 			priceNames = [];
@@ -2006,39 +2251,67 @@
 			showArray('[init] ', candidates);
 			var candidatesSummaryText = '本次共' + candidates.length + '位抽籤者';
 			var warningMessage = '';
-			/*--- Candidates' Data check ---*/
-			if(candidates.length<temp_total_count){
-				warningMessage = ' <span style="color:red; font-weight:bold;">(注意：參與人數少於項目總名額！)</span>';
-			}
-			$('#candidates_count').html(candidatesSummaryText + warningMessage);
 
-			/*--- Main work ---*/
-			for(var j=0; j<price_count; j++){
-				/*--- shuffle ---*/
-				shuffle(candidates);
-				showArray('[after_shuffle] ', candidates);
-				/*--- get winner ---*/
-				winner[j] = candidates.splice(0,volume[j]);
-				showArray('[winner-'+(j+1)+']', winner[j]);
-				console.log('///Price'+(j+1)+' Done///');
-				showArray('[remaining] ', candidates);
-				/*--- remove the same winner ---*/
-				for(var k=0; k<winner[j].length; k++){
-					var removeItem = winner[j][k];
-					candidates = jQuery.grep(candidates, function(value) {
-					  return value != removeItem;
-					});
+			if (!removeOnWin) {
+				// 允許跨項目重複：同一項目內仍不可重複，檢查單一項目名額 <= 可抽參與人數
+				var uniqueCandidateCount = countUniqueCandidates(candidates);
+				for (var chkIdx = 0; chkIdx < price_count; chkIdx++) {
+					if (volume[chkIdx] > uniqueCandidateCount) {
+						showPriceInlineNotice('「' + priceNames[chkIdx] + '」名額（' + volume[chkIdx] + '）大於可抽參與人數（' + uniqueCandidateCount + '），因同一項目內不可重複中籤，請調整名額或補充名單！');
+						return;
+					}
 				}
-				showArray('[after_remove_same] ', candidates);
-			}
+				$('#candidates_count').html(candidatesSummaryText);
 
-			/*--- Draw remaining if checked ---*/
-			var drawRemaining = $('#draw_remaining').is(':checked');
-			if(drawRemaining && candidates.length > 0) {
-				shuffle(candidates);
-				priceNames.push("其他未中籤者");
-				winner.push([...candidates]); // Copy array
-				candidates = [];
+				var fullPool = candidates.slice();
+				for (var j2 = 0; j2 < price_count; j2++) {
+					var prizePool = fullPool.slice();
+					winner[j2] = [];
+					for (var slotIdx = 0; slotIdx < volume[j2] && prizePool.length > 0; slotIdx++) {
+						shuffle(prizePool);
+						var pickedItem = prizePool[0];
+						winner[j2].push(pickedItem);
+						prizePool = jQuery.grep(prizePool, function(value) {
+							return value != pickedItem;
+						});
+					}
+					showArray('[winner-' + (j2 + 1) + ']', winner[j2]);
+				}
+			} else {
+				/*--- Candidates' Data check ---*/
+				if(candidates.length<temp_total_count){
+					warningMessage = ' <span style="color:red; font-weight:bold;">(注意：參與人數少於項目總名額！)</span>';
+				}
+				$('#candidates_count').html(candidatesSummaryText + warningMessage);
+
+				/*--- Main work ---*/
+				for(var j=0; j<price_count; j++){
+					/*--- shuffle ---*/
+					shuffle(candidates);
+					showArray('[after_shuffle] ', candidates);
+					/*--- get winner ---*/
+					winner[j] = candidates.splice(0,volume[j]);
+					showArray('[winner-'+(j+1)+']', winner[j]);
+					console.log('///Price'+(j+1)+' Done///');
+					showArray('[remaining] ', candidates);
+					/*--- remove the same winner ---*/
+					for(var k=0; k<winner[j].length; k++){
+						var removeItem = winner[j][k];
+						candidates = jQuery.grep(candidates, function(value) {
+						  return value != removeItem;
+						});
+					}
+					showArray('[after_remove_same] ', candidates);
+				}
+
+				/*--- Draw remaining if checked ---*/
+				var drawRemaining = $('#draw_remaining').is(':checked');
+				if(drawRemaining && candidates.length > 0) {
+					shuffle(candidates);
+					priceNames.push("其他未中籤者");
+					winner.push([...candidates]); // Copy array
+					candidates = [];
+				}
 			}
 
 			/*--- Print the Winners ---*/
@@ -2162,11 +2435,18 @@
 	<div id="box">
 		<div id="top">線上抽籤系統</div>
 		<div id="mode_bar">
-			<span class="mode-switcher-label">抽籤模式</span>
-			<div class="mode-switcher" role="tablist" aria-label="抽籤模式切換">
-				<button type="button" class="mode-btn is-active" id="mode_list_btn" data-mode="list" role="tab" aria-selected="true">快速列表</button>
-				<button type="button" class="mode-btn" id="mode_wheel_btn" data-mode="wheel" role="tab" aria-selected="false">轉盤模式</button>
+			<div class="mode-bar-group">
+				<span class="mode-switcher-label">抽籤模式</span>
+				<div class="mode-switcher" role="tablist" aria-label="抽籤模式切換">
+					<button type="button" class="mode-btn is-active" id="mode_list_btn" data-mode="list" role="tab" aria-selected="true">快速列表</button>
+					<button type="button" class="mode-btn" id="mode_wheel_btn" data-mode="wheel" role="tab" aria-selected="false">轉盤模式</button>
+				</div>
 			</div>
+			<label class="remove-toggle-wrap" for="remove_winner_toggle">
+				<input type="checkbox" id="remove_winner_toggle" checked>
+				<span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+				<span class="remove-toggle-text">抽中後移出名單（不重複中籤）</span>
+			</label>
 		</div>
 		<div id="wheel_stage" aria-live="polite">
 			<div class="wheel-header">

@@ -173,33 +173,32 @@
 		return text.slice(0, low) + ellipsis;
 	}
 
-	/*--- Main Wheel Controller ---*/
+	/*--- Interactive Wheel Renderer & Animator ---*/
 	function createController(els) {
 		var canvas = els.canvas;
 		var ctx = canvas.getContext('2d');
 		var sound = createSoundEngine();
 
 		var pool = [];
-		var queue = [];
-		var stepIndex = 0;
-		var drawnRecords = [];
 		var rotation = 0;
-		var status = 'idle'; // 'idle' | 'spinning' | 'revealed' | 'done'
+		var status = 'idle'; // 'idle' | 'spinning' | 'revealed'
 		var highlightIndex = -1;
-		var pendingRemovalStep = null;
+		var pendingRemovalCb = null;
+		var pendingPoolAfterSpin = null;
 
 		var rafId = null;
 		var removeTimerId = null;
 		var resizeTimerId = null;
-		var onCompleteCb = null;
-		var onBackCb = null;
 		var logicalSize = 360;
 
-		function cancelTimers() {
+		function cancelRaf() {
 			if (rafId !== null) {
 				cancelAnimationFrame(rafId);
 				rafId = null;
 			}
+		}
+
+		function cancelRemoveTimer() {
 			if (removeTimerId !== null) {
 				clearTimeout(removeTimerId);
 				removeTimerId = null;
@@ -211,6 +210,18 @@
 			var isMuted = sound.isMuted();
 			els.muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
 			els.muteBtn.textContent = isMuted ? '🔇 音效：關' : '🔊 音效：開';
+		}
+
+		function updateDenseNotice() {
+			if (!els.denseNotice) return;
+			if (pool.length > DENSE_TEXT_THRESHOLD) {
+				els.denseNotice.textContent =
+					'目前轉盤上有 ' + pool.length + ' 人，因人數較多已隱藏格內文字並於停止後大字揭曉；若想一次查看全部結果，可按「剩餘全部一次抽完」或切回快速列表模式。';
+				els.denseNotice.style.display = 'block';
+			} else {
+				els.denseNotice.style.display = 'none';
+				els.denseNotice.textContent = '';
+			}
 		}
 
 		function resizeCanvas() {
@@ -263,7 +274,7 @@
 				ctx.font = '600 16px Outfit, "Segoe UI", sans-serif';
 				ctx.textAlign = 'center';
 				ctx.textBaseline = 'middle';
-				ctx.fillText('名單已全部抽出', cx, cy);
+				ctx.fillText('目前沒有可抽名單', cx, cy);
 				ctx.restore();
 				return;
 			}
@@ -297,7 +308,7 @@
 				}
 				ctx.restore();
 
-				// Draw text labels when count <= DENSE_TEXT_THRESHOLD
+				// Draw pure-text labels when count <= DENSE_TEXT_THRESHOLD
 				if (!hideLabels) {
 					ctx.save();
 					if (count === 1) {
@@ -386,116 +397,7 @@
 			ctx.restore();
 		}
 
-		function updateDenseNotice() {
-			if (!els.denseNotice) return;
-			if (pool.length > DENSE_TEXT_THRESHOLD) {
-				els.denseNotice.textContent =
-					'目前轉盤上有 ' + pool.length + ' 人，因人數較多已隱藏格內文字並於停止後大字揭曉；若想一次查看全部結果，可按下方「略過動畫」或切回快速列表模式。';
-				els.denseNotice.style.display = 'block';
-			} else {
-				els.denseNotice.style.display = 'none';
-				els.denseNotice.textContent = '';
-			}
-		}
-
-		function updateStatusUI() {
-			var step = queue[stepIndex] || queue[queue.length - 1];
-			if (step && els.prizeBadge) {
-				els.prizeBadge.textContent = step.prizeName;
-			}
-			if (step && els.slotProgress) {
-				els.slotProgress.textContent =
-					'第 ' + step.slotIndex + ' / ' + step.prizeTotal + ' 位（總進度 ' +
-					Math.min(stepIndex + 1, queue.length) + ' / ' + queue.length + '）';
-			}
-			if (els.remainingCount) {
-				els.remainingCount.textContent = '轉盤剩餘 ' + pool.length + ' 人';
-			}
-			updateDenseNotice();
-		}
-
-		function renderDrawnHistory() {
-			if (!els.historyWrap || !els.historyList) return;
-			if (drawnRecords.length === 0) {
-				els.historyWrap.style.display = 'none';
-				return;
-			}
-			els.historyWrap.style.display = 'block';
-			els.historyList.textContent = '';
-			for (var i = 0; i < drawnRecords.length; i++) {
-				var rec = drawnRecords[i];
-				var pill = document.createElement('span');
-				pill.className = 'wheel-history-pill';
-
-				var tag = document.createElement('span');
-				tag.className = 'wheel-history-tag';
-				tag.textContent = rec.prizeName + ' #' + rec.slotIndex;
-
-				var nameNode = document.createTextNode(' ' + rec.winnerName);
-				pill.appendChild(tag);
-				pill.appendChild(nameNode);
-				els.historyList.appendChild(pill);
-			}
-		}
-
-		function updateButtons() {
-			var hasMore = stepIndex < queue.length - 1;
-			if (els.nextBtn) {
-				if (status === 'spinning') {
-					els.nextBtn.disabled = true;
-					els.nextBtn.textContent = '旋轉抽籤中…';
-				} else if (status === 'revealed') {
-					els.nextBtn.disabled = false;
-					els.nextBtn.textContent = hasMore ? '下一位（旋轉）' : '查看完整結果與匯出';
-				} else {
-					els.nextBtn.disabled = false;
-					els.nextBtn.textContent = '開始旋轉';
-				}
-			}
-			if (els.skipBtn) {
-				els.skipBtn.disabled = false;
-				els.skipBtn.style.display = (status === 'revealed' && !hasMore) ? 'none' : '';
-			}
-		}
-
-		function applyPendingRemoval() {
-			if (removeTimerId !== null) {
-				clearTimeout(removeTimerId);
-				removeTimerId = null;
-			}
-			if (!pendingRemovalStep) return;
-			var step = pendingRemovalStep;
-			pendingRemovalStep = null;
-
-			if (step.remainingSamePrizeOccurrences > 0) {
-				// Remove only ONE copy so the remaining duplicate won in the same prize stays on the wheel
-				var idx = (highlightIndex >= 0 && pool[highlightIndex] === step.winnerName)
-					? highlightIndex
-					: pool.indexOf(step.winnerName);
-				if (idx !== -1) {
-					pool.splice(idx, 1);
-				}
-			} else {
-				// Matches original list-mode grep removal: remove ALL occurrences of this winner
-				pool = pool.filter(function (name) {
-					return name !== step.winnerName;
-				});
-			}
-
-			highlightIndex = -1;
-			updateStatusUI();
-			drawWheel();
-		}
-
-		function showReveal(step) {
-			status = 'revealed';
-			drawnRecords.push({
-				prizeName: step.prizeName,
-				slotIndex: step.slotIndex,
-				winnerName: step.winnerName
-			});
-			renderDrawnHistory();
-
+		function showReveal(step, hintText) {
 			if (els.revealBox) {
 				els.revealBox.classList.add('is-visible');
 			}
@@ -506,31 +408,38 @@
 				els.revealWinner.textContent = step.winnerName;
 			}
 			if (els.revealHint) {
-				var hasMore = stepIndex < queue.length - 1;
-				els.revealHint.textContent = hasMore
-					? '稍後將自動移出已中籤者並更新轉盤，可直接按「下一位」繼續'
-					: '所有名額已抽出完成，請點擊下方按鈕查看完整結果與匯出 CSV';
+				els.revealHint.textContent = hintText || '稍後將自動移出已中籤者並更新轉盤，可隨時切換項目繼續抽籤';
 			}
-
-			sound.playWin();
-			updateButtons();
-
-			// Pause briefly so the audience clearly sees the pointer on the winner before removal
-			pendingRemovalStep = step;
-			var delay = prefersReducedMotion() ? REDUCED_REMOVE_DELAY_MS : REVEAL_REMOVE_DELAY_MS;
-			removeTimerId = setTimeout(function () {
-				removeTimerId = null;
-				applyPendingRemoval();
-				if (els.revealHint && status === 'revealed' && stepIndex < queue.length - 1) {
-					els.revealHint.textContent = '已移出中籤者並更新轉盤，點擊「下一位（旋轉）」繼續下一輪';
-				}
-			}, delay);
 		}
 
 		function hideReveal() {
 			if (els.revealBox) {
 				els.revealBox.classList.remove('is-visible');
 			}
+		}
+
+		function flushPendingRemoval() {
+			cancelRemoveTimer();
+			if (typeof pendingRemovalCb === 'function') {
+				var cb = pendingRemovalCb;
+				pendingRemovalCb = null;
+				highlightIndex = -1;
+				cb();
+			}
+		}
+
+		function syncPool(nextPool) {
+			var copy = (nextPool || []).slice();
+			if (status === 'spinning') {
+				pendingPoolAfterSpin = copy;
+				return;
+			}
+			pool = copy;
+			if (highlightIndex >= pool.length) {
+				highlightIndex = -1;
+			}
+			updateDenseNotice();
+			drawWheel();
 		}
 
 		function findTargetIndex(winnerName) {
@@ -542,34 +451,29 @@
 			return matches[Math.floor(Math.random() * matches.length)];
 		}
 
-		function spinCurrentStep() {
-			cancelTimers();
-			applyPendingRemoval();
+		function spinToWinner(step, callbacks) {
+			if (status === 'spinning') return false;
+			callbacks = callbacks || {};
 
-			var step = queue[stepIndex];
-			if (!step) {
-				finishAll();
-				return;
+			sound.unlock();
+			flushPendingRemoval();
+			cancelRaf();
+			pendingPoolAfterSpin = null;
+
+			var count = pool.length;
+			var targetIdx = findTargetIndex(step.winnerName);
+			if (count === 0 || targetIdx === -1) {
+				return false;
 			}
 
 			status = 'spinning';
 			highlightIndex = -1;
 			hideReveal();
-			updateStatusUI();
-			updateButtons();
-
-			var count = pool.length;
-			var targetIdx = findTargetIndex(step.winnerName);
-
-			// Defensive fallback if target somehow missing
-			if (count === 0 || targetIdx === -1) {
-				drawWheel();
-				showReveal(step);
-				return;
+			if (typeof callbacks.onSpinStart === 'function') {
+				callbacks.onSpinStart(step);
 			}
 
 			var sliceAngle = TWO_PI / count;
-			// Land cleanly inside the middle 64% of the winning slice
 			var offsetRatio = 0.18 + Math.random() * 0.64;
 			var desiredMod = normalizeAngle(POINTER_ANGLE - (targetIdx + offsetRatio) * sliceAngle);
 			var startRot = rotation;
@@ -584,11 +488,46 @@
 			var startTime = null;
 			var lastSliceIdx = getSliceIndexAtPointer(startRot, count);
 
+			function finishSpin() {
+				rafId = null;
+				rotation = targetRot;
+				highlightIndex = targetIdx;
+				status = 'revealed';
+				drawWheel();
+				sound.playWin();
+
+				var hintText = (typeof callbacks.onRevealed === 'function')
+					? callbacks.onRevealed(step)
+					: null;
+				showReveal(step, hintText);
+
+				pendingRemovalCb = function () {
+					if (typeof callbacks.onPostPauseRemove === 'function') {
+						callbacks.onPostPauseRemove(step);
+					}
+					if (pendingPoolAfterSpin !== null) {
+						pool = pendingPoolAfterSpin;
+						pendingPoolAfterSpin = null;
+						updateDenseNotice();
+						drawWheel();
+					}
+				};
+
+				var delay = reduced ? REDUCED_REMOVE_DELAY_MS : REVEAL_REMOVE_DELAY_MS;
+				removeTimerId = setTimeout(function () {
+					removeTimerId = null;
+					flushPendingRemoval();
+					if (els.revealHint && status === 'revealed' && typeof callbacks.onAfterRemoveHint === 'function') {
+						var afterHint = callbacks.onAfterRemoveHint(step);
+						if (afterHint) els.revealHint.textContent = afterHint;
+					}
+				}, delay);
+			}
+
 			function frame(ts) {
 				if (startTime === null) startTime = ts;
 				var elapsed = ts - startTime;
 				var t = Math.min(1, elapsed / durationMs);
-				// Smooth deceleration (easeOutQuart-ish)
 				var eased = 1 - Math.pow(1 - t, 4.2);
 				rotation = startRot + (targetRot - startRot) * eased;
 
@@ -603,53 +542,25 @@
 				if (t < 1) {
 					rafId = requestAnimationFrame(frame);
 				} else {
-					rafId = null;
-					rotation = targetRot;
-					highlightIndex = targetIdx;
-					drawWheel();
-					showReveal(step);
+					finishSpin();
 				}
 			}
 
 			rafId = requestAnimationFrame(frame);
+			return true;
 		}
 
-		function finishAll() {
-			cancelTimers();
-			pendingRemovalStep = null;
-			status = 'done';
-			if (typeof onCompleteCb === 'function') {
-				onCompleteCb();
-			}
-		}
-
-		function handleNextClick() {
-			sound.unlock();
-			if (status === 'spinning') return;
-			if (status === 'revealed') {
-				if (stepIndex < queue.length - 1) {
-					applyPendingRemoval();
-					stepIndex += 1;
-					spinCurrentStep();
-				} else {
-					finishAll();
-				}
-			} else if (status === 'idle') {
-				spinCurrentStep();
-			}
-		}
-
-		function handleSkipClick() {
-			finishAll();
-		}
-
-		function handleBackClick() {
-			cancelTimers();
-			pendingRemovalStep = null;
+		function stop(resetReveal) {
+			cancelRaf();
+			cancelRemoveTimer();
+			pendingRemovalCb = null;
+			pendingPoolAfterSpin = null;
+			highlightIndex = -1;
 			status = 'idle';
-			if (typeof onBackCb === 'function') {
-				onBackCb();
+			if (resetReveal) {
+				hideReveal();
 			}
+			drawWheel();
 		}
 
 		function handleMuteClick() {
@@ -667,69 +578,34 @@
 			}, 100);
 		}
 
-		// Wire event listeners once
-		if (els.nextBtn) els.nextBtn.addEventListener('click', handleNextClick);
-		if (els.skipBtn) els.skipBtn.addEventListener('click', handleSkipClick);
-		if (els.backBtn) els.backBtn.addEventListener('click', handleBackClick);
 		if (els.muteBtn) els.muteBtn.addEventListener('click', handleMuteClick);
-		if (canvas) {
+		if (canvas && typeof els.onCanvasClick === 'function') {
 			canvas.addEventListener('click', function () {
-				if (status === 'revealed' || status === 'idle') {
-					handleNextClick();
-				}
+				els.onCanvasClick();
 			});
 		}
 		global.addEventListener('resize', handleResize);
 		updateMuteUI();
 
 		return {
-			start: function (options) {
-				cancelTimers();
-				sound.unlock();
-				pool = (options.initialCandidates || []).slice();
-				queue = (options.drawQueue || []).slice();
-				stepIndex = 0;
-				drawnRecords = [];
-				rotation = 0;
-				highlightIndex = -1;
-				pendingRemovalStep = null;
-				status = 'idle';
-				onCompleteCb = options.onComplete || null;
-				onBackCb = options.onBack || null;
-
-				if (els.candidatesInfo) {
-					els.candidatesInfo.textContent = options.candidatesSummaryText || '';
-				}
-				if (els.candidatesWarn) {
-					els.candidatesWarn.textContent = options.warningText || '';
-					els.candidatesWarn.style.display = options.warningText ? 'inline' : 'none';
-				}
-
-				hideReveal();
-				renderDrawnHistory();
-				updateStatusUI();
-				updateButtons();
-				resizeCanvas();
-				spinCurrentStep();
-			},
-			stop: function () {
-				cancelTimers();
-				pendingRemovalStep = null;
-				status = 'idle';
-			},
-			// Exposed helpers for verification / inspection
+			syncPool: syncPool,
+			spinToWinner: spinToWinner,
+			flushPendingRemoval: flushPendingRemoval,
+			stop: stop,
+			hideReveal: hideReveal,
+			resize: resizeCanvas,
+			isSpinning: function () { return status === 'spinning'; },
 			getState: function () {
 				var curIdx = getSliceIndexAtPointer(rotation, pool.length);
 				return {
 					status: status,
-					stepIndex: stepIndex,
-					totalSteps: queue.length,
 					poolLength: pool.length,
 					pointerIndex: curIdx,
 					pointerName: curIdx >= 0 ? pool[curIdx] : null,
 					denseMode: pool.length > DENSE_TEXT_THRESHOLD,
 					muted: sound.isMuted(),
-					logicalSize: logicalSize
+					logicalSize: logicalSize,
+					highlightIndex: highlightIndex
 				};
 			},
 			getSliceIndexAtPointer: getSliceIndexAtPointer
